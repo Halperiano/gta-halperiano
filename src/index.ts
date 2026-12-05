@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import { World, RigidBodyDesc, Vector, Rotation, RigidBodyType } from '@dimforge/rapier3d-compat';
+import { World, RigidBodyDesc, RigidBodyType, Vector, Rotation } from '@dimforge/rapier3d-compat/dist/math';
 
 // Estado global
 let physics: World;
@@ -34,28 +34,24 @@ function initPhysics() {
 
 // Crear cuerpo físico y añadirlo al mundo (usando createRigidBody con RigidBodyDesc)
 function createBody(bodyType: 'static' | 'dynamic' | 'kinematic') {
-    const body = new RigidBodyDesc(RigidBodyType[bodyType as keyof typeof RigidBodyType]);
-    // Posición inicial del cuerpo rígido
-    body.translation = new Vector(0, 0, 0);
-    // Rotación inicial
-    body.rotation = new Rotation();
-    // Gravedad escalar (1.0 = gravedad normal)
-    body.gravityScale = 1;
-    // Masa (por defecto, no modificar)
-    body.mass = 1;
-    // Solo centro de masa definido
-    body.massOnly = false;
-    // Centro de masas
-    body.centerOfMass = new Vector(0, 0, 0);
-    // Habilitar translatción en X, Y, Z
-    body.translationsEnabledX = true;
-    body.translationsEnabledY = true;
-    body.translationsEnabledZ = true;
+    // v0.21 API: crear RigidBodyDesc usando constructores estáticos que toman Shape directamente
+    const shape = new Cuboid(1, 1, 1); // Forma básica para cuerpos
+    
+    const body = RigidBodyDesc.fixed(); // Body fijo por defecto
+    
+    // Para bodies dinámicos y cinemáticos, establecer las propiedades necesarias
+    if (bodyType === 'dynamic' || bodyType === 'kinematic') {
+        body.gravityScale = 1;
+        body.mass = 1;
+        body.translationsEnabledX = true;
+        body.translationsEnabledY = true;
+        body.translationsEnabledZ = true;
+    }
     
     return physics.createRigidBody(body);
 }
 
-// Suelo visual (solo renderizado)
+// Suelo visual (solo renderizado) y su correspondiente cuerpo físico fijo
 function createFloor() {
     // Suelo visual primero (50x50)
     const geometry = new THREE.PlaneGeometry(50, 50);
@@ -68,7 +64,7 @@ function createFloor() {
     // Guardar mesh en array global
     allMeshes.push(mesh);
     
-    // Suelo físico: crear rigid body fijo directamente con RigidBodyDesc.Fixed
+    // Suelo físico: crear rigid body fijo directamente con RigidBodyDesc.fixed()
     const floorHandle = createBody('static');
     
     bodyToMeshMap.set(floorHandle, mesh);
