@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import { World, RigidBodyDesc, RigidBodyType, Vector, Rotation } from '@dimforge/rapier3d-compat/dist/math';
+import { World, Vector, Rotation, Quaternion } from '@dimforce/rapier3d-compat/dist/math';
 
 // Estado global
 let physics: World;
