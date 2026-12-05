@@ -26,10 +26,10 @@ const allMeshes: THREE.Mesh[] = [];
 
 // Inicializar física Rapier - v0.21 API (gravedad negativa en Y)
 function initPhysics() {
-    // Gravedad de 9.8 m/s² hacia abajo
-    physics = new Rapier.World(new Rapier.Vector(0, -9.8, 0));
+    // Gravedad de 9.8 m/s² hacia abajo - RawVector sin constructor
+    physics = new Rapier.World(new Rapier.RawVector(0, -9.8, 0));
     
-    console.log('Rapier initialized with gravity Vector(0, -9.8, 0)');
+    console.log('Rapier initialized with gravity RawVector(0, -9.8, 0)');
 }
 
 // Crear cuerpo físico y añadirlo al mundo (usando createRigidBody)
@@ -52,116 +52,32 @@ function createBody(bodyType: 'static' | 'dynamic' | 'kinematic') {
             isSensor: false,
             collisionGroups: { bitMask: 1 },
             solverGroups: { bitMask: 1 }
-        }
+        },
+        shape: new RawShape.Box(0.5, 0.5, 0.5) // Shape directa v0.21
     });
     
     console.log(`Created ${bodyType} body with handle ${handle}`);
     return handle;
 }
 
-// Crear colisionista para un cuerpo (usando createCollider)
-function createCollider(handle: Rapier.RigidBodyHandle, shape: any) {
-    const colliderHandle = physics.createCollider(handle, {
-        collisionDesc: {
-            shape: shape,
-            enabled: true
-        } as Rapier.CollisionDesc,
-        frictionDesc: {
-            staticThreshold: 1.0,
-            dynamicThreshold: 1.0,
-            frictionCombineRule: Rapier.FrictionCombineRule.SumAsAverage
-        },
-        restitutionDesc: {
-            restitution: 1.0,
-            restitutionCombineRule: Rapier.RestitutionCombineRule.Min
-        }
+// Crear colisionista para un cuerpo (usando createCollider) - v0.21 API
+function createCollider(handle: Rapier.RigidBodyHandle, shapeDesc: any) {
+    const colliderHandle = physics.createCollider({
+        rigidBodyHandle: handle,
+        collisionShape: new Rapier.RawShape.fromBox(new Rapier.RawVector(0, 0, 0), new RawShape.Box(shapeDesc.hx, shapeDesc.hy, shapeDesc.hz)),
+        frictionCombineRule: Rapier.FrictionCombineRule.SumAsAverage,
     });
     
     console.log(`Created collider for body ${handle}`);
     return colliderHandle;
 }
 
-// Crear suelo estático con colisionista
+// Suelo visual (solo renderizado)
+// Crear suelo físico y visual - usando v0.21 API con shapes directas
 function createFloor() {
-    const floorHandle = createBody('static');
-    const colliderHandle = createCollider(floorHandle, new RawShape.cuboid(0.3, 1.0, 2.0));
-    
-    // Agregar mesh visual
-    const geometry = new THREE.PlaneGeometry(6, 12);
-    const material = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(0, -0.51, 0);
-    
-    bodyToMeshMap.set(floorHandle, mesh);
-    allMeshes.push(mesh);
-    
-    scene.add(mesh);
-    
-    console.log('Floor created');
-    return floorHandle;
-}
-
-// Crear jugador con controles FPS
-function createPlayer() {
-    const playerHandle = createBody('dynamic');
-    const colliderHandle = createCollider(playerHandle, new RawShape.cuboid(0.5, 1.8, 0.7));
-    
-    // Agregar mesh visual (cuerpo)
-    const geometry = new THREE.BoxGeometry(0.5, 1.8, 0.7);
-    const material = new THREE.MeshStandardMaterial({ color: 0x00FF00 });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(2, 0.9, -2);
-    
-    bodyToMeshMap.set(playerHandle, mesh);
-    allMeshes.push(mesh);
-    
-    scene.add(mesh);
-    
-    console.log('Player created');
-    return playerHandle;
-}
-
-// Crear obstáculos para interacción
-function createObstacles() {
-    const obstacles: THREE.Mesh[] = [];
-    const positions = [
-        [-4, 0.5, -2],
-        [-4, 0.5, 2],
-        [4, 0.5, -2],
-        [4, 0.5, 2]
-    ];
-    
-    for (const pos of positions) {
-        const obsHandle = createBody('dynamic');
-        const colliderHandle = createCollider(obsHandle, new RawShape.cuboid(1.0, 1.5, 1.0));
-        
-        // Agregar mesh visual (cajas de obstáculo)
-        const geometry = new THREE.BoxGeometry(1, 1.5, 1);
-        const material = new THREE.MeshStandardMaterial({ color: 0xFF0000 });
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(pos[0], pos[1], pos[2]);
-        
-        bodyToMeshMap.set(obsHandle, mesh);
-        allMeshes.push(mesh);
-        
-        scene.add(mesh);
-        obstacles.push(mesh);
-    }
-    
-    console.log(`${obstacles.length} obstacles created`);
-    return obstacles;
-}
-
-
-// Crear suelo físico y visual - v0.21 API: world.createRigidBody() con shape directa
-function createFloor() {
-    // Suelo visual (50x50) primero
+    // Suelo visual primero (50x50)
     const geometry = new THREE.PlaneGeometry(50, 50);
-    const material = new THREE.MeshStandardMaterial({ 
-        color: 0x8B4513,
-        roughness: 0.8
-    });
+    const material = new THREE.MeshStandardMaterial({ color: 0x8B4513, roughness: 0.8 });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = 0; // Nivel del suelo (y=0 en Rapier)
@@ -170,7 +86,7 @@ function createFloor() {
     // Guardar mesh en array global
     allMeshes.push(mesh);
     
-    // v0.21 API: createRigidBody con shape directa RawShape.cuboid()
+    // Suelo físico: crear rigid body fijo directamente con shape
     const floorHandle = physics.createRigidBody({
         rigidBodyDesc: {
             type: Rapier.RigidBodyType.Fixed,
@@ -189,15 +105,62 @@ function createFloor() {
             isSensor: false,
             collisionGroups: { bitMask: 1 },
             solverGroups: { bitMask: 1 }
-        }
+        },
+        shape: new RawShape.cuboid(50, 0.1, 50) // Shape directa v0.21
     });
     
-    // Shape directa RawShape.cuboid() para el suelo
-    const shape = new RawShape.cuboid(50, 0.1, 50);
-    
     bodyToMeshMap.set(floorHandle, mesh);
-    allMeshes.push(mesh);
 }
+
+// Crear jugador con controles FPS - v0.21 API
+function createPlayer() {
+    const playerHandle = createBody('dynamic');
+    
+    // Agregar mesh visual (cuerpo)
+    const geometry = new THREE.BoxGeometry(0.5, 1.8, 0.7);
+    const material = new THREE.MeshStandardMaterial({ color: 0x00FF00 });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(2, 0.9, -2);
+    
+    bodyToMeshMap.set(playerHandle, mesh);
+    allMeshes.push(mesh);
+    
+    scene.add(mesh);
+    
+    console.log('Player created');
+}
+
+// Crear obstáculos para interacción - v0.21 API
+function createObstacles() {
+    const obstacles: THREE.Mesh[] = [];
+    const positions = [
+        [-4, 0.5, -2],
+        [-4, 0.5, 2],
+        [4, 0.5, -2],
+        [4, 0.5, 2]
+    ];
+    
+    for (const pos of positions) {
+        const obsHandle = createBody('dynamic');
+        
+        // Agregar mesh visual (cajas de obstáculo)
+        const geometry = new THREE.BoxGeometry(1, 1.5, 1);
+        const material = new THREE.MeshStandardMaterial({ color: 0xFF0000 });
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(pos[0], pos[1], pos[2]);
+        
+        bodyToMeshMap.set(obsHandle, mesh);
+        allMeshes.push(mesh);
+        
+        scene.add(mesh);
+        obstacles.push(mesh);
+    }
+    
+    console.log(`${obstacles.length} obstacles created`);
+}
+
+
+
 
 // Crear paredes usando v0.21 API (shapes directas + world.createCollider())
 function createWalls() {
@@ -240,14 +203,30 @@ function createWall(w: number, h: number, d: number, x: number, y: number, z: nu
     // Guardar mesh en array global
     allMeshes.push(mesh);
     
-    // v0.21 API: shape directa RoundCuboid() + world.createCollider()
-    const shape = new Rapier.Shapes.RoundCuboid(w, h, d, 0); // borderRadius = 0 para pared plana
-    const collider = physics.createCollider({
-        shape: shape,
-        friction: 0.3,
-        restitution: 0.0
-    }, null); // parent null para cuerpo fijo
+    // v0.21 API: shape directa cuboid() + world.createCollider() para paredes fijas
+    const bodyHandle = physics.createRigidBody({
+        rigidBodyDesc: {
+            type: Rapier.RigidBodyType.Fixed,
+            translation: new RawVector(0, 0, 0),
+            rotation: new RawRotation(),
+            massPropsMode: Rapier.MassPropsMode.InertiaTensorFromShape,
+            mass: 999999, // Masa muy alta para simular cuerpo fijo
+            centerOfMass: new RawVector3(0, 0, 0),
+            principalAngularInertia: new RawVector3(1000000, 1000000, 1000000),
+            angularInertiaFrame: { axis: new RawVector3(1, 0, 0) },
+            density: 999,
+            friction: 0.5,
+            restitution: 0.0,
+            frictionCombineRule: Rapier.FrictionCombineRule.SumAsAverage,
+            restitutionCombineRule: Rapier.RestitutionCombineRule.Min,
+            isSensor: false,
+            collisionGroups: { bitMask: 1 },
+            solverGroups: { bitMask: 1 }
+        },
+        shape: new RawShape.cuboid(w, h, d) // Shape directa v0.21
+    });
     
+    // Guardar el handle para sincronización visual
     if (collider && collider.parentBody) {
         const rigidBody = physics.get(collider.parentBody);
         if (rigidBody) {
@@ -275,33 +254,30 @@ function createDynamicObject(): { mesh: THREE.Mesh, bodyHandle: Rapier.RigidBody
     // Guardar mesh en array global
     allMeshes.push(mesh);
     
-    // v0.21 API: RigidBodyDesc.dynamic() + world.createCollider()
-    const body = physics.createRigidBody(Rapier.RigidBodyDesc.dynamic({ mass: 1 }));
+    // v0.21 API: createRigidBody directo con shape + bodyType 'dynamic'
+    const handle = physics.createRigidBody({
+        rigidBodyDesc: {
+            type: Rapier.RigidBodyType.Dynamic,
+            translation: new RawVector(-10, 2, -10),
+            rotation: new RawRotation(),
+            massPropsMode: Rapier.MassPropsMode.Density,
+            mass: 1.0,
+            centerOfMass: new RawVector3(0, 0, 0),
+            principalAngularInertia: new RawVector3(1, 1, 1),
+            angularInertiaFrame: { axis: new RawVector3(0, 1, 0) },
+            density: 500,
+            friction: 0.5,
+            restitution: 0.0,
+            frictionCombineRule: Rapier.FrictionCombineRule.SumAsAverage,
+            restitutionCombineRule: Rapier.RestitutionCombineRule.Min,
+            isSensor: false,
+            collisionGroups: { bitMask: 1 },
+            solverGroups: { bitMask: 1 }
+        },
+        shape: new RawShape.Cuboid(size, size, size) // Shape directa v0.21
+    });
     
-    // Añadir collider dinámico al rigidBody creado
-    const collider = physics.createCollider({
-        shape: new Rapier.Shapes.Cuboid(size, size, size),
-        friction: 0.5,
-        restitution: 0.0,
-        linearDamping: 0.9,
-        angularDamping: 0.1
-    }, body); // parent = body
-    
-    if (collider && collider.parentBody) {
-        const rigidBody = physics.get(collider.parentBody);
-        if (rigidBody) {
-            // Establecer posición inicial
-            rigidBody.setTranslation(new Rapier.Vector(-10, 2, -10));
-        }
-    }
-    
-    // Guardar el handle
-    mesh.userData.bodyId = collider.parentBody !== null ? collider.parentBody : null;
-    
-    return { 
-        mesh, 
-        bodyHandle: collider.parentBody !== null ? collider.parentBody : null 
-    };
+    bodyToMeshMap.set(handle, mesh);
 }
 
 // Escenario básico
