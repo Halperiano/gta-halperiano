@@ -4,8 +4,10 @@
  */
 
 import * as THREE from 'three';
-import { World, Vector, Rotation, Quaternion } from '@dimforce/rapier3d-compat/dist/math';
-
+import { World, Vector, Rotation, Quaternion, RigidBodyType } from '@dimforge/rapier3d-compat';
+import { Cuboid } from '@dimforge/rapier3d-compat/dist/geometry/shape';
+import { ColliderSet, RigidBodyDesc } from '@dimforge/rapier3d-compat/dist/dynamics/rigid_body';
+import * as RAPIER from '@dimforge/rapier3d-compat';
 // Estado global
 let physics: World;
 let renderer: THREE.WebGLRenderer;
@@ -34,21 +36,29 @@ function initPhysics() {
 
 // Crear cuerpo físico y añadirlo al mundo (usando createRigidBody con RigidBodyDesc)
 function createBody(bodyType: 'static' | 'dynamic' | 'kinematic') {
-    // v0.21 API: crear RigidBodyDesc usando constructores estáticos que toman Shape directamente
+    // v0.21 API: crear ColliderSet con Shape
+    const colliderSet = new ColliderSet();
     const shape = new Cuboid(1, 1, 1); // Forma básica para cuerpos
+    colliderSet.addShape(shape);
     
-    const body = RigidBodyDesc.fixed(); // Body fijo por defecto
-    
-    // Para bodies dinámicos y cinemáticos, establecer las propiedades necesarias
-    if (bodyType === 'dynamic' || bodyType === 'kinematic') {
+    // Crear RigidBodyDesc usando constructores estáticos que toman solo el tipo de rigid-body
+    let body: RigidBodyDesc;
+    if (bodyType === 'static') {
+        body = RigidBodyDesc.fixed();
+    } else if (bodyType === 'dynamic') {
+        body = RigidBodyDesc.dynamic(1); // mass = 1
         body.gravityScale = 1;
-        body.mass = 1;
+        body.translationsEnabledX = true;
+        body.translationsEnabledY = true;
+        body.translationsEnabledZ = true;
+    } else {
+        body = RigidBodyDesc.kinematicPositionBased(1); // mass = 1
         body.translationsEnabledX = true;
         body.translationsEnabledY = true;
         body.translationsEnabledZ = true;
     }
     
-    return physics.createRigidBody(body);
+    return physics.createRigidBody(colliderSet, body);
 }
 
 // Suelo visual (solo renderizado) y su correspondiente cuerpo físico fijo
