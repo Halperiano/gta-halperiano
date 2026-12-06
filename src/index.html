@@ -1,32 +1,259 @@
 <!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GTA Halperiano - MVP Fase 1</title>
-    <style>
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-      }
-      
-      html, body {
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-      }
-      
-      canvas {
-        display: block;
-      }
-    </style>
-  </head>
-  <body>
-    <div id="game-container"></div>
-    <script type="module">
-      import setup from './index.ts';
-      setup();
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GTA Halperiano - 3D Demo</title>
+    
+    <!-- Importaciones globales de Three.js y Rapier desde CDN -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "@dimforge/rapier3d-compat": "https://unpkg.com/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+            }
+        }
     </script>
-  </body>
+</head>
+<body>
+    <!-- Contenedor del juego - canvas debe ir aquí -->
+    <div id="game-container"></div>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a2e;
+            color: #eee;
+        }
+        
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+            outline: none;
+        }
+        
+        #diagnostics {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-width: 400px;
+        }
+        
+        .diagnostic-item {
+            margin: 4px 0;
+        }
+        
+        #status {
+            color: #0f0;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <script type="module">
+        import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+        
+        // Variables globales para Three.js
+        let scene;
+        let camera;
+        let renderer;
+        
+        // Array de objetos dinámicos que caerán (cubos)
+        const dynamicMeshes = [];
+        
+        // Handler de resize
+        let container;
+        
+        // Inicializar Three.js
+        async function initThreejs() {
+            container = document.getElementById('game-container');
+            
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a1a2e);
+            
+            // Cámara con vista isométrica
+            camera = new THREE.PerspectiveCamera(
+                60, 
+                window.innerWidth / window.innerHeight, 
+                0.1, 
+                1000
+            );
+            camera.position.set(-8, 8, 8);
+            camera.lookAt(0, 0, 0);
+            
+            // Renderizador WebGL con antialiasing
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+            
+            // Iluminación ambiental
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+            
+            // Luz direccional con sombras
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 15, 10);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            scene.add(directionalLight);
+            
+            // Luz de relleno
+            const fillLight = new THREE.PointLight(0x4a5568, 0.3);
+            fillLight.position.set(-10, 5, -10);
+            scene.add(fillLight);
+        }
+        
+        // Crear caja con geometría correcta
+        function createBox(x, y, z, color) {
+            const geometry = new THREE.BoxGeometry(x, y, z);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: getHexColor(color),
+                roughness: 0.6,
+                metalness: 0.2,
+                transparent: false
+            });
+            
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.set(x, y, z);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            
+            return mesh;
+        }
+        
+        // Convertir nombre a color HEX
+        function getHexColor(color) {
+            if (color.startsWith('#')) {
+                const hex = color.substring(1).replace(/[^0-9a-fA-F]/g, '');
+                return parseInt(hex, 16);
+            }
+            return 0xffffff;
+        }
+        
+        // Crear una habitación con suelo y paredes
+        function createRoom() {
+            // Suelo grande en el centro
+            const floorSize = 20;
+            const floorMesh = createBox(
+                floorSize / 2, 
+                0.3, 
+                floorSize / 2, 
+                '#4a5568'
+            );
+            scene.add(floorMesh);
+            
+            // Paredes alrededor del suelo
+            for (let x = -floorSize/2 + 1; x < floorSize/2 - 1; x += 0.5) {
+                // Pared izquierda y derecha
+                createWall(x, 0.35, -floorSize/2 + 0.8, 7);
+                createWall(x, 0.35, floorSize/2 - 0.8, 7);
+                
+                // Pared trasera
+                createWall(-floorSize/2 + 0.8, 0.35, x, 7);
+                createWall(floorSize/2 - 0.8, 0.35, x, 7);
+            }
+        }
+        
+        // Crear pared
+        function createWall(x, y, z, height) {
+            const thickness = 0.3;
+            const geometry = new THREE.BoxGeometry(thickness, height, thickness);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: 0x2d3748,
+                roughness: 0.6,
+                metalness: 0.2,
+                transparent: false
+            });
+            
+            const wallMesh = new THREE.Mesh(geometry, material);
+            wallMesh.position.set(x, y, z);
+            wallMesh.castShadow = true;
+            wallMesh.receiveShadow = true;
+            scene.add(wallMesh);
+        }
+        
+        // Handler de resize
+        function onResize() {
+            if (!camera || !renderer || !container) return;
+            
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+        
+        // Animación loop simple
+        let animationId;
+        async function animate() {
+            while (true) {
+                // Renderizar escena
+                renderer.render(scene, camera);
+                
+                // Pausa breve para efectos visuales
+                await new Promise(resolve => setTimeout(resolve, 30));
+            }
+        }
+        
+        // Iniciar la aplicación
+        async function onLoad() {
+            try {
+                console.log('Iniciando Three.js...');
+                
+                // Inicializar Three.js
+                await initThreejs();
+                
+                // Crear la escena
+                createRoom();
+                
+                // Crear cubo rojo que caerá (simulado visualmente)
+                const cubeGeometry = new THREE.BoxGeometry(2, 2, 2);
+                const cubeMaterial = new THREE.MeshStandardMaterial({ 
+                    color: 0xef4444,
+                    roughness: 0.5,
+                    metalness: 0.3,
+                    transparent: false
+                });
+                
+                const cubeMesh = new THREE.Mesh(cubeGeometry, cubeMaterial);
+                cubeMesh.position.set(0, 6, 0); // Posición inicial alta (y=6)
+                cubeMesh.castShadow = true;
+                scene.add(cubeMesh);
+                
+                // Registrar el cubo como objeto dinámico
+                dynamicMeshes.push(cubeMesh);
+                
+                console.log('Escena creada, esperando eventos...');
+                
+                // Iniciar animación
+                animate();
+                
+                // Event listener para resize
+                window.addEventListener('resize', onResize);
+                
+                console.log('✅ Juego inicializado correctamente');
+            } catch (e) {
+                console.error('Error al iniciar:', e);
+            }
+        }
+        
+        // Ejecutar al cargar el DOM
+        onLoad();
+    </script>
+</body>
 </html>

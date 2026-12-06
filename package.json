@@ -3,10 +3,16 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
+  "type": "module",
+  "imports": {
+    "three/*": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/",
+    "@dimforge/rapier3d-compat/*": "https://unpkg.com/@dimforge/rapier3d-compat@0.21.0/dist/"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
@@ -27,7 +33,6 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
   "bugs": {
     "url": "https://github.com/Halperiano/gta-halperiano/issues"
   },

@@ -1,0 +1,30 @@
+
+> gta-halperiano@1.0.0 build
+> tsc && vite build
+
+src/index.ts(14,9): error TS2353: Object literal may only specify known properties, and 'shape' does not exist in type 'Shape'.
+src/index.ts(53,26): error TS2339: Property 'create' does not exist on type 'typeof RigidBody'.
+src/index.ts(55,26): error TS2339: Property 'create' does not exist on type 'typeof RigidBody'.
+src/index.ts(58,26): error TS2339: Property 'create' does not exist on type 'typeof RigidBody'.
+src/index.ts(89,15): error TS2339: Property 'setPositionAndQuaternion' does not exist on type 'RigidBody'.
+src/index.ts(89,68): error TS2554: Expected 4 arguments, but got 0.
+src/index.ts(94,23): error TS2345: Argument of type 'RigidBody' is not assignable to parameter of type 'number'.
+src/index.ts(115,16): error TS2339: Property 'setPositionAndQuaternion' does not exist on type 'RigidBody'.
+src/index.ts(115,72): error TS2554: Expected 4 arguments, but got 0.
+src/index.ts(117,23): error TS2345: Argument of type 'RigidBody' is not assignable to parameter of type 'number'.
+src/index.ts(152,17): error TS2339: Property 'setPositionAndQuaternion' does not exist on type 'RigidBody'.
+src/index.ts(152,85): error TS2554: Expected 4 arguments, but got 0.
+src/index.ts(154,27): error TS2345: Argument of type 'RigidBody' is not assignable to parameter of type 'number'.
+src/index.ts(182,14): error TS2339: Property 'setPositionAndQuaternion' does not exist on type 'RigidBody'.
+src/index.ts(182,67): error TS2554: Expected 4 arguments, but got 0.
+src/index.ts(193,33): error TS2355: A function whose declared type is neither 'undefined', 'void', nor 'any' must return a value.
+src/index.ts(214,23): error TS2345: Argument of type 'RigidBody' is not assignable to parameter of type 'number'.
+src/index.ts(266,18): error TS2345: Argument of type 'number' is not assignable to parameter of type 'EventQueue'.
+src/index.ts(270,38): error TS2339: Property 'getBody' does not exist on type 'World'.
+src/index.ts(274,51): error TS2339: Property 'Static' does not exist on type 'typeof RigidBodyType'.
+src/index.ts(285,5): error TS2454: Variable 'renderer' is used before being assigned.
+src/index.ts(291,20): error TS2454: Variable 'renderer' is used before being assigned.
+src/index.ts(330,49): error TS2554: Expected 2 arguments, but got 1.
+src/index.ts(331,50): error TS2339: Property 'getBody' does not exist on type 'World'.
+src/index.ts(334,103): error TS2554: Expected 4 arguments, but got 0.
+src/index.ts(371,5): error TS2454: Variable 'renderer' is used before being assigned.
