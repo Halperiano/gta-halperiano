@@ -12,7 +12,8 @@
             overflow: hidden;
             font-family: Arial, sans-serif;
         }
-        canvas { display: block; width: 100%; height: 100%; }
+        #canvas { display: block; width: 100%; height: 100%; }
+        canvas#three-canvas { display: none !important; width: 100% !important; height: 100% !important; }
     </style>
 </head>
 <body>
@@ -39,7 +40,7 @@
         } catch (e) {
             console.error("❌ ERROR al inicializar Rapier:", e.message);
         }
-
+        
         // ===========================================
         // ESCENA THREE.JS
         // ===========================================
@@ -56,9 +57,15 @@
         camera.position.set(0, 2.5, 5);
 
         // Renderer WebGL - asegurar DOM element existe
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        // Renderer WebGL - asegurar DOM element existe
+        const canvas = document.getElementById('three-canvas');
+        renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
-        document.body.appendChild(renderer.domElement);
+        renderer.domElement = canvas;
+        if (!canvas) {
+            throw new Error("Three.js canvas no encontrado");
+        }
+        scene.add(renderer.domElement);
 
         // Iluminación ambiental (60%)
         const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
@@ -148,14 +155,20 @@
 
             // Sincronizar posición visual con cuerpo físico CORRECTAMENTE
             try {
-                const pos = sphereRigidBody.position;
+                // En Rapier, usar getPosition() o setPosition(), no position.x/position.y
+                const posVector = sphereRigidBody.getPosition();
+                
+                // Obtener coordenadas individualmente
+                const x = posVector.getX();
+                const y = posVector.getY();
+                const z = posVector.getZ();
                 
                 // Asegurar que la esfera no se hunda por debajo del suelo (pos Y inicial elevada)
                 const floorHeight = 0.35 + 0.1; // Radio + margen superior
-                const currentY = Math.max(pos.y, floorHeight);
+                const currentY = Math.max(y, floorHeight);
                 
-                sphereMesh.position.x = pos.x;
-                sphereMesh.position.z = pos.z;
+                sphereMesh.position.x = x;
+                sphereMesh.position.z = z;
                 sphereMesh.position.y = currentY;
 
                 console.log(`[Frame ${frameCount}] Esfera: (${sphereMesh.position.x.toFixed(2)}, ${sphereMesh.position.z.toFixed(2)})`);
