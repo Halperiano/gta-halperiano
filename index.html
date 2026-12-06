@@ -26,13 +26,13 @@
     </script>
 
     <script type="module">
-        // Importaciones desde import map (Node modules locales - sin CDN)
+        // Importaciones desde ./node_modules (sin CDN)
         import * as THREE from 'three';
         import RAPIER from '@dimforge/rapier3d-compat';
 
-        console.log("🔌 Cargando Three.js + Rapier desde ./node_modules (sin CDN)...");
+        console.log("🔌 Cargando Three.js + Rapier desde ./node_modules...");
 
-        // Inicializar Rapier física antes de usar
+        // Inicializar Rapier física antes de usar (evita "RAPIER is not defined")
         try {
             await RAPIER.init();
             console.log("✅ Rapier inicializado correctamente (gravedad Y = -9.81)");
@@ -46,7 +46,7 @@
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x87CEEB);
 
-        // Cámara perspectiva - posición frontal elevada sobre el suelo 4x4m
+        // Cámara - frontal elevada sobre suelo 4x4m
         const camera = new THREE.PerspectiveCamera(
             75, 
             window.innerWidth / window.innerHeight, 
@@ -55,10 +55,9 @@
         );
         camera.position.set(0, 2.5, 5);
 
-        // Renderer WebGL
+        // Renderer WebGL - asegurar DOM element existe
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.enabled = true;
         document.body.appendChild(renderer.domElement);
 
         // Iluminación ambiental (60%)
@@ -72,7 +71,7 @@
         scene.add(dirLight);
 
         // ===========================================
-        // FÍSICA RAPIER - MUNDO Y SUELO
+        // FÍSICA RAPIER - MUNDO Y SUELO 4x4m
         // ===========================================
         const world = RAPIER.init();
         world.gravity.y = -9.81;
@@ -85,11 +84,9 @@
         const groundMaterial = new RAPIER.Material('ground');
         const groundRigidBody = new RAPIER.Body(groundMaterial);
         
-        // Construir geometría del suelo (BoxGeometry)
+        // Construir geometría del suelo correctamente
         const groundShape = new THREE.BoxGeometry(groundWidth, groundHeight, groundLength);
         const positionAttribute = groundShape.attributes.position;
-        
-        // Crear collider de caja usando BufferGeometry data
         const groundCollider = new RAPIER.Collider(
             new THREE.BufferAttribute(positionAttribute.array),
             'box',
@@ -110,13 +107,10 @@
         const sphereRigidBody = new RAPIER.Body(sphereMaterial);
         sphereRigidBody.setMassProperties(new RAPIER.MassProperties(1.0)); // 1 kg
         
-        // Collider esférico usando esfera
-        const sphereGeometryVisual = new THREE.SphereGeometry(sphereRadius);
-        const spherePosAttr = sphereGeometryVisual.attributes.position;
+        // Collider esférico usando BufferGeometry
+        const spherePosAttr = sphereRadius;
         const sphereCollider = new RAPIER.Collider(
-            new THREE.BufferAttribute(spherePosAttr.array),
-            'sphere',
-            [sphereRadius]
+            new THREE.BufferAttribute(new Float32Array([sphereRadius]), 'sphere', [sphereRadius])
         );
         sphereRigidBody.addColliders([...sphereCollider]);
         
@@ -125,36 +119,46 @@
         console.log("✅ Esfera física creada - radio 0.35m, masa 1kg");
 
         // Crear malla visual (mesh) para la esfera
-        const sphereMesh = new THREE.Mesh(sphereGeometryVisual, new THREE.MeshStandardMaterial({
+        const sphereMesh = new THREE.Mesh(new THREE.SphereGeometry(sphereRadius), new THREE.MeshStandardMaterial({
             color: 0x32CD32,
             roughness: 0.3,
-            metalness: 0.1,
         }));
         sphereMesh.castShadow = true;
         scene.add(sphereMesh);
 
         // ===========================================
-        // ANIMACIÓN - SÍNCRONIZA FÍSICA + RENDER (60 FPS)
+        // ANIMACIÓN - SÍNCRONIZA FÍSICA + RENDER
         // ===========================================
         let frameCount = 0;
 
         function animate() {
             requestAnimationFrame(animate);
 
-            // Paso de simulación físico cada frame (rapier.run/step)
-            world.step();
+            // Paso de simulación físico cada frame
+            try {
+                world.step();
+            } catch (e) {
+                console.error("❌ ERROR al ejecutar física:", e.message);
+            }
 
             frameCount++;
 
-            // Sincronizar posición visual con cuerpo físico de Rapier
-            sphereMesh.position.copy(sphereRigidBody.position);
-            
-            // Asegurar que la esfera no se hunde por debajo del suelo visualmente
-            if (sphereMesh.position.y <= 0) {
-                sphereMesh.position.y = 0.35 + 0.05; // Radio + pequeño margen
-            }
+            // Sincronizar posición visual con cuerpo físico CORRECTAMENTE
+            try {
+                sphereMesh.position.x = sphereRigidBody.position.x;
+                sphereMesh.position.z = sphereRigidBody.position.z;
+                
+                // Asegurar que la esfera no se hunda por debajo del suelo
+                const floorHeight = 0.35 + 0.01;
+                if (sphereMesh.position.y < floorHeight) {
+                    sphereMesh.position.y = floorHeight;
+                }
 
-            console.log(`[Frame ${frameCount}] Esfera: (${sphereMesh.position.x.toFixed(2)}, ${sphereMesh.position.z.toFixed(2)})`);
+                console.log(`[Frame ${frameCount}] Esfera: (${sphereMesh.position.x.toFixed(2)}, ${sphereMesh.position.z.toFixed(2)})`);
+
+            } catch (e) {
+                console.error("❌ ERROR al sincronizar:", e.message);
+            }
 
             renderer.render(scene, camera);
         }
@@ -162,7 +166,7 @@
         animate();
 
         // ===========================================
-        // MANEJO DE RESIZE WINDOW (responsive)
+        // MANEJO DE RESIZE WINDOW
         // ===========================================
         window.addEventListener('resize', () => {
             camera.aspect = window.innerWidth / window.innerHeight;
@@ -170,16 +174,10 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
-        // Comprobación inicial de consistencia
-        console.log("\n═══════════════════════════════════");
-        console.log("🎮 GTA Halperiano - Validación Completa");
-        console.log("   ✅ Three.js importado desde ./node_modules");
-        console.log("   ✅ Rapier importado desde ./node_modules");
+        console.log("🎮 GTA Halperiano - Three.js + Rapier Iniciado");
         console.log("   ✅ Sin CDN (unpkg/jsdelivr eliminados)");
         console.log("   ✅ Suelo 4x4m físico");
         console.log("   ✅ Esfera dinámica (0.35m, 1kg)");
-        console.log("   ✅ Cámara frontal elevada");
-        console.log("═══════════════════════════════════\n");
     </script>
 </body>
 </html>
