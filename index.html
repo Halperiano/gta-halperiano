@@ -107,10 +107,13 @@
         const sphereRigidBody = new RAPIER.Body(sphereMaterial);
         sphereRigidBody.setMassProperties(new RAPIER.MassProperties(1.0)); // 1 kg
         
-        // Collider esférico usando BufferGeometry
-        const spherePosAttr = sphereRadius;
+        // Collider esférico usando SphereGeometry (correcto)
+        const sphereVisualGeo = new THREE.SphereGeometry(sphereRadius);
+        const spherePosAttrVisual = sphereVisualGeo.attributes.position;
+        
+        // Crear collider de esfera correctamente con posición inicial elevada
         const sphereCollider = new RAPIER.Collider(
-            new THREE.BufferAttribute(new Float32Array([sphereRadius]), 'sphere', [sphereRadius])
+            new THREE.BufferAttribute(spherePosAttrVisual.array, 'sphere', [sphereRadius])
         );
         sphereRigidBody.addColliders([...sphereCollider]);
         
@@ -145,14 +148,15 @@
 
             // Sincronizar posición visual con cuerpo físico CORRECTAMENTE
             try {
-                sphereMesh.position.x = sphereRigidBody.position.x;
-                sphereMesh.position.z = sphereRigidBody.position.z;
+                const pos = sphereRigidBody.position;
                 
-                // Asegurar que la esfera no se hunda por debajo del suelo
-                const floorHeight = 0.35 + 0.01;
-                if (sphereMesh.position.y < floorHeight) {
-                    sphereMesh.position.y = floorHeight;
-                }
+                // Asegurar que la esfera no se hunda por debajo del suelo (pos Y inicial elevada)
+                const floorHeight = 0.35 + 0.1; // Radio + margen superior
+                const currentY = Math.max(pos.y, floorHeight);
+                
+                sphereMesh.position.x = pos.x;
+                sphereMesh.position.z = pos.z;
+                sphereMesh.position.y = currentY;
 
                 console.log(`[Frame ${frameCount}] Esfera: (${sphereMesh.position.x.toFixed(2)}, ${sphereMesh.position.z.toFixed(2)})`);
 
