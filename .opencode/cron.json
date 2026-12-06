@@ -1,0 +1,29 @@
+{
+  "interval": 30,
+  "model": "ollama://qwen3.5:4b",
+  "name": "GTA Halperiano Autonomous Developer",
+  "enabled": true,
+  "instructions": [
+    "Inspect the current Git status and existing project files.",
+    "Read AGENTS.md, docs/BACKLOG.md and docs/PROGRESS.md if they exist.",
+    "If the backlog does not exist, inspect the project and create a prioritized development backlog.",
+    "Select only ONE unfinished development task.",
+    "Implement that task without duplicating existing systems.",
+    "Run typecheck, build and relevant tests.",
+    "Update PROGRESS.md with actual results.",
+    "Mark a task completed only when its acceptance criteria are verified.",
+    "Never read or modify como-iniciar.php.",
+    "Never leave the project directory.",
+    "Never change Git branches.",
+    "Never run destructive Git commands.",
+    "Never commit or push automatically.",
+    "Never overwrite unrelated user changes.",
+    "Do not install unnecessary dependencies.",
+    "Do not start another development task if a previous run is still active.",
+    "Stop and document blockers instead of retrying indefinitely.",
+    "Current priority: consolidating the Three.js and Rapier engine into one functional implementation.",
+    "Do not start character or hand development until the physics sandbox works.",
+    "Do not invent tasks when the backlog is complete."
+  ],
+  "run": "node .opencode/run-autonomous.js"
+}

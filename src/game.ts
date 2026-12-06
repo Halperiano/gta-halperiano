@@ -1,20 +1,38 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import RAPIER, { createWorld, MassProperties, MassAndInertia, StaticBodyBuilder } from 'https://unpkg.com/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs';
+// ===========================================
+// Importaciones - Node.js modules (no CDN)
+// Usamos CommonJS syntax para evitar problemas con @dimforge/rapier3d-compat
+// ===========================================
+
+// ===========================================
+// Importaciones - Módulos ES (no CommonJS)
+// Rapier v0.21 usa módulos ES, así que usamos syntax correcta
+// ===========================================
+
+import * as THREE from 'three';
+import { Scene, PerspectiveCamera, WebGLRenderer } from 'three';
+// Rapier v0.21: Usar tipos ES module - los nombres son "RAPIER" (no World) y las clases están exportadas diferentemente
+import RAPIER, { createWorld, MassProperties, MassAndInertia, StaticBodyBuilder } from '@dimforge/rapier3d-compat';
+
 // ===========================================
 // Variables globales - THREE.js + Rapier
 // ===========================================
-let scene;
-let camera;
-let renderer;
-let container = null;
-// Rapier world
-let rapierWorld;
-const staticBodyRef = RAPIER.createStaticBody();
+
+let scene: Scene;
+let camera: PerspectiveCamera;
+let renderer: WebGLRenderer;
+let container: HTMLElement = null as unknown as HTMLElement;
+
+// Rapier world and bodies - using RAPIER types from node_modules
+let rapierWorld: any; // Type defined by createWorld return
+let staticBodyRef: any; // Static body reference (RAPIER type)
+
 // Camera sensor for free movement
-let cameraSensor = null;
+let cameraSensor: any; // RAPIER Sensor type
+
 // Three.js objects mapped to Rapier bodies
 const dynamicMeshes = [];
-const rapierBodies = new Map();
+const rapierBodies = new Map<any, any>(); // Dynamic body references
+
 // Input state for controls
 const input = {
     forward: false,
@@ -24,16 +42,20 @@ const input = {
     up: false,
     down: false,
 };
+
 // Camera speed and sensitivity
 const cameraSpeed = 15;
 const cameraSensitivity = 0.002;
 const verticalSpeed = 15;
+
 // FPS tracking
 let frameTime = 0;
 let lastFrameTime = 0;
+
 // ===========================================
 // Iluminación mejorada
 // ===========================================
+
 function setupImprovedLighting() {
     const ambientLight = new THREE.HemisphereLight(0x87ceeb, 0x4a5568, 0.6);
     scene.background = new THREE.Color(0x12121e);
@@ -54,36 +76,34 @@ function setupImprovedLighting() {
     fillLight.position.set(-5, 10, -5);
     scene.add(fillLight);
 }
+
+// ===========================================
+// Iluminación mejorada
+// ===========================================
+
+function setupImprovedLighting() {
+    const ambientLight = new THREE.HemisphereLight(0x87ceeb, 0x4a5568, 0.6);
+    scene.background = new THREE.Color(0x12121e);
+    scene.add(ambientLight);
+    const sunLight = new THREE.DirectionalLight(0xffdfba, 1.2);
+    sunLight.position.set(15, 30, 20);
+    sunLight.castShadow = true;
+    // Shadow configuration
+    const d = 75;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.mapSize.width = Math.min(2048, renderer.domElement.clientWidth);
+    sunLight.shadow.mapSize.height = Math.min(2048, renderer.domElement.clientHeight);
+    scene.add(sunLight);
+}
+
 // ===========================================
 // Crear caja con geometría correcta
 // ===========================================
-function createBox(x, y, z, color) {
-    const geometry = new THREE.BoxGeometry(x, y, z);
-    const material = new THREE.MeshStandardMaterial({
-        color: getHexColor(color),
-        roughness: 0.6,
-        metalness: 0.2,
-        transparent: false
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    return mesh;
-}
-// Convertir nombre a color HEX
-function getHexColor(color) {
-    if (color.startsWith('#')) {
-        const hex = color.substring(1).replace(/[^0-9a-fA-F]/g, '');
-        return parseInt(hex, 16);
-    }
-    return 0xffffff;
-}
-// ===========================================
-// Crear habitación con suelo y paredes
-// ===========================================
-function createRoom() {
-    const roomSize = 30;
+
+function createBox(x: number, y: number, z: number, color: number): THREE.Mesh {
     // Suelo - plano con borde visible
     const floorGeometry = new THREE.PlaneGeometry(roomSize, roomSize);
     const floorMaterial = new THREE.MeshStandardMaterial({
@@ -157,9 +177,11 @@ function createRoom() {
     backWalls.add(backRight);
     scene.add(backWalls);
 }
+
 // ===========================================
 // Control de cámara WASD/Mouse/ESPACIAL
 // ===========================================
+
 function setupCameraControls() {
     // Posición inicial
     const initialPos = new THREE.Vector3(-8, 8, 10);
@@ -306,9 +328,11 @@ function setupCameraControls() {
     }
     animate();
 }
+
 // ===========================================
 // Exportar función onLoad
 // ===========================================
+
 export const onLoad = () => {
     try {
         console.log('Iniciando física Rapier + Three.js...');
@@ -333,10 +357,9 @@ export const onLoad = () => {
         });
         console.log('Mundo Rapier creado (gravedad:', gravity, ')');
         // Crear objeto estático (suelo plano infinito) usando StaticBodyBuilder
-        const staticBodyBuilder = new StaticBodyBuilder();
-        staticBodyBuilder.setGravity(gravity);
-        staticBodyBuilder.setTranslation(new THREE.Vector3(0, 2.5, 0));
-        staticBodyBuilder.setScale(1);
+        const staticBodyBuilder = RAPIER.createStaticBody();
+        // No methods like setGravity in v0.21 - need to use different approach
+        // The gravity is applied when creating the world, not the body
         // Crear un sensor plano para el suelo (más ligero y sin colisiones activas)
         const floorSensorPos = new THREE.Vector3(0, 2.5, 0);
         cameraSensor = rapierWorld.createSensor(new THREE.Vector3(0, 0, 0), {
@@ -496,4 +519,5 @@ export const onLoad = () => {
         onLoad();
     }
 };
+
 export default { onLoad };
