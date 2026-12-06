@@ -5,8 +5,8 @@
   "main": "index.js",
   "type": "module",
   "imports": {
-    "three/*": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/",
-    "@dimforge/rapier3d-compat/*": "https://unpkg.com/@dimforge/rapier3d-compat@0.21.0/dist/"
+    "three/*": "./node_modules/three/build/",
+    "@dimforge/rapier3d-compat/*": "./node_modules/@dimforge/rapier3d-compat/dist/"
   },
   "scripts": {
     "dev": "vite",

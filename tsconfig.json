@@ -4,8 +4,10 @@
     "useDefineForClassFields": true,
     "module": "NodeNext",
     "lib": ["ES2021", "DOM", "DOM.Iterable"],
-    "skipLibCheck": true,
+    "skipLibCheck": false,
     "moduleResolution": "NodeNext",
+
+    "types": ["three", "@dimforge/rapier3d-compat"],
 
     "resolveJsonModule": true,
     "isolatedModules": true,
@@ -16,8 +18,7 @@
     "allowSyntheticDefaultImports": true,
     "forceConsistentCasingInFileNames": true,
     "experimentalDecorators": false,
-    "emitDecoratorMetadata": false,
-    "types": [],
+    "emitDecoratorMetadata": false
 
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]

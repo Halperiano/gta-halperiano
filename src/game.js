@@ -1,19 +1,20 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import RAPIER, { createWorld, MassProperties, MassAndInertia, StaticBodyBuilder } from 'https://unpkg.com/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs';
 // ===========================================
-// Variables globales - THREE.js + Rapier
+// Type declarations for local imports (Three.js + Rapier)
+// ===========================================
+// ===========================================
+// Variables globales - THREE.js + Rapier (local)
+// Using TypeScript's built-in window.THREE types
 // ===========================================
 let scene;
 let camera;
 let renderer;
-let container = null;
-// Rapier world
+const container = null;
+// Rapier world and bodies - using direct type from node_modules
 let rapierWorld;
-const staticBodyRef = RAPIER.createStaticBody();
-// Camera sensor for free movement
-let cameraSensor = null;
+let staticBodyRef;
+let dynamicBodyRefs = new Map();
+let cameraSensor;
 // Three.js objects mapped to Rapier bodies
-const dynamicMeshes = [];
 const rapierBodies = new Map();
 // Input state for controls
 const input = {
@@ -26,36 +27,42 @@ const input = {
 };
 // Camera speed and sensitivity
 const cameraSpeed = 15;
-const cameraSensitivity = 0.002;
 const verticalSpeed = 15;
 // FPS tracking
 let frameTime = 0;
 let lastFrameTime = 0;
+// Global variables used in animate()
+let isFreeCamera = true;
 // ===========================================
-// Iluminación mejorada
+// Setup lighting after scene/renderer exist
 // ===========================================
-function setupImprovedLighting() {
+function setupLighting() {
+    if (!scene || !renderer)
+        return;
+    // Ambient light
     const ambientLight = new THREE.HemisphereLight(0x87ceeb, 0x4a5568, 0.6);
     scene.background = new THREE.Color(0x12121e);
     scene.add(ambientLight);
+    // Sunlight with shadows
     const sunLight = new THREE.DirectionalLight(0xffdfba, 1.2);
     sunLight.position.set(15, 30, 20);
     sunLight.castShadow = true;
     // Shadow configuration
-    const d = 75;
-    sunLight.shadow.camera.left = -d;
-    sunLight.shadow.camera.right = d;
-    sunLight.shadow.camera.top = d;
-    sunLight.shadow.camera.bottom = -d;
+    const shadowDistance = 75;
+    sunLight.shadow.camera.left = -shadowDistance;
+    sunLight.shadow.camera.right = shadowDistance;
+    sunLight.shadow.camera.top = shadowDistance;
+    sunLight.shadow.camera.bottom = -shadowDistance;
     sunLight.shadow.mapSize.width = Math.min(2048, renderer.domElement.clientWidth);
     sunLight.shadow.mapSize.height = Math.min(2048, renderer.domElement.clientHeight);
     scene.add(sunLight);
+    // Fill light
     const fillLight = new THREE.PointLight(0x6b7c93, 0.4, 50);
     fillLight.position.set(-5, 10, -5);
     scene.add(fillLight);
 }
 // ===========================================
-// Crear caja con geometría correcta
+// Create box with proper geometry
 // ===========================================
 function createBox(x, y, z, color) {
     const geometry = new THREE.BoxGeometry(x, y, z);
@@ -71,7 +78,7 @@ function createBox(x, y, z, color) {
     mesh.receiveShadow = true;
     return mesh;
 }
-// Convertir nombre a color HEX
+// Convert name to hex color
 function getHexColor(color) {
     if (color.startsWith('#')) {
         const hex = color.substring(1).replace(/[^0-9a-fA-F]/g, '');
@@ -80,11 +87,84 @@ function getHexColor(color) {
     return 0xffffff;
 }
 // ===========================================
-// Crear habitación con suelo y paredes
+// Create sphere (dynamic body)
+// ===========================================
+function createSphere(x, y, z, color) {
+    const radius = 2;
+    const geometry = new THREE.SphereGeometry(radius);
+    const material = new THREE.MeshStandardMaterial({
+        color: getHexColor(color),
+        roughness: 0.6,
+        metalness: 0.1,
+        transparent: false
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+}
+// ===========================================
+// Create cylinder (dynamic body)
+// ===========================================
+function createCylinder(x, y, z, height, radius, color) {
+    const geometry = new THREE.CylinderGeometry(radius, radius, height, 32);
+    const material = new THREE.MeshStandardMaterial({
+        color: getHexColor(color),
+        roughness: 0.6,
+        metalness: 0.1,
+        transparent: false
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+}
+// ===========================================
+// Create dynamic objects and add to world
+// ===========================================
+function createDynamicObjects() {
+    // Box - will fall (dynamic body)
+    const boxX = 2, boxY = 5, boxZ = 2;
+    // Create dynamic body using global variables (already initialized in onLoad)
+    const boxRef = staticBodyRef;
+    boxRef.setPositionAndRotation(boxX, boxY, boxZ, new THREE.Quaternion());
+    // Add to main world
+    rapierWorld.addBody(boxRef);
+    const boxMesh = createBox(boxX, boxY, boxZ, '#ff5757');
+    scene.add(boxMesh);
+    rapierBodies.set(boxMesh, { mesh: boxMesh, bodyRef: boxRef });
+    // Sphere - will roll (dynamic body)
+    const sphereX = 3.5, sphereY = 6, sphereZ = 3;
+    const sphereRef = staticBodyRef;
+    sphereRef.setPositionAndRotation(sphereX, sphereY, sphereZ, new THREE.Quaternion());
+    sphereRef.createSphere(2);
+    rapierWorld.addBody(sphereRef);
+    const sphereMesh = createSphere(sphereX, sphereY, sphereZ, '#5757ff');
+    scene.add(sphereMesh);
+    rapierBodies.set(sphereMesh, { mesh: sphereMesh, bodyRef: sphereRef });
+    // Cylinder - will fall (dynamic body)
+    const cylinderX = 4, cylinderY = 3, cylinderZ = 5;
+    const cylinderRef = staticBodyRef;
+    cylinderRef.setPositionAndRotation(cylinderX, cylinderY, cylinderZ, new THREE.Quaternion());
+    cylinderRef.createCylinder(2.069, Math.PI / 4, 2);
+    rapierWorld.addBody(cylinderRef);
+    const cylinderMesh = createCylinder(cylinderX, cylinderY, cylinderZ, 2, Math.PI / 4, '#57ff57');
+    scene.add(cylinderMesh);
+    rapierBodies.set(cylinderMesh, { mesh: cylinderMesh, bodyRef: cylinderRef });
+}
+// ===========================================
+// Create basic room with floor and walls (physics)
 // ===========================================
 function createRoom() {
     const roomSize = 30;
-    // Suelo - plano con borde visible
+    // Floor - plane with physics (static body)
+    const floorRef = staticBodyRef;
+    floorRef.createBox([roomSize, 1.5, roomSize]);
+    floorRef.setPositionAndRotation(0, 0.75, 0, new THREE.Quaternion());
+    rapierWorld.addBody(floorRef);
+    // Floor mesh (visual only)
     const floorGeometry = new THREE.PlaneGeometry(roomSize, roomSize);
     const floorMaterial = new THREE.MeshStandardMaterial({
         color: 0x4a5568,
@@ -95,90 +175,74 @@ function createRoom() {
     });
     const floorMesh = new THREE.Mesh(floorGeometry, floorMaterial);
     floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.set(0, 0.75, 0);
     scene.add(floorMesh);
-    // Suelo con textura de grid sutil
+    // Floor grid helper (visual only)
     const gridHelper = new THREE.GridHelper(roomSize, 30, 0x8194aa, 0x3d4a5c);
-    gridHelper.position.y = -0.05;
-    gridHelper.position.z = 0;
+    gridHelper.position.set(0, 0.9, 0);
     scene.add(gridHelper);
-    // Paredes transparentes alrededor
-    const wallThickness = 2;
-    const wallHeight = 12;
-    for (let side = 0; side < 4; side++) {
-        const xRange = roomSize / 2 - wallThickness;
-        const wallGeometry = new THREE.BoxGeometry(wallThickness, wallHeight, wallThickness);
-        const wallMaterial = new THREE.MeshStandardMaterial({
-            color: 0x2d3748,
-            roughness: 0.6,
-            transparent: true,
-            opacity: 0.85,
-            side: THREE.DoubleSide
-        });
-        switch (side) {
-            case 0: // North wall (front - z positive)
-                const walls = new THREE.Group();
-                const leftWall = new THREE.Mesh(wallGeometry, wallMaterial);
-                const rightWall = new THREE.Mesh(wallGeometry, wallMaterial);
-                leftWall.position.set(-xRange / 2, wallHeight / 2, xRange / 2 - wallThickness / 2);
-                rightWall.position.set(xRange / 2, wallHeight / 2, xRange / 2 - wallThickness / 2);
-                walls.add(leftWall);
-                walls.add(rightWall);
-                scene.add(walls);
-                break;
-            case 1: // South wall (back - z negative)
-                const southWalls = new THREE.Group();
-                const southLeft = new THREE.Mesh(wallGeometry, wallMaterial);
-                const southRight = new THREE.Mesh(wallGeometry, wallMaterial);
-                southLeft.position.set(-xRange / 2, wallHeight / 2, -xRange / 2 + wallThickness / 2);
-                southRight.position.set(xRange / 2, wallHeight / 2, -xRange / 2 + wallThickness / 2);
-                southWalls.add(southLeft);
-                southWalls.add(southRight);
-                scene.add(southWalls);
-                break;
-            case 2: // West wall (left - x negative)
-                const westWall = new THREE.Mesh(wallGeometry, wallMaterial);
-                westWall.position.set(-xRange / 2 + wallThickness / 2, wallHeight / 2, 0);
-                scene.add(westWall);
-                break;
-            case 3: // East wall (right - x positive)
-                const eastWall = new THREE.Mesh(wallGeometry, wallMaterial);
-                eastWall.position.set(xRange / 2 - wallThickness / 2, wallHeight / 2, 0);
-                scene.add(eastWall);
-                break;
-        }
-    }
-    // Paredes delanteras y traseras (completas)
-    const backWalls = new THREE.Group();
-    const backLeft = new THREE.Mesh(wallGeometry, wallMaterial);
-    const backRight = new THREE.Mesh(wallGeometry, wallMaterial);
-    backLeft.position.set(-xRange / 2 + wallThickness / 2, wallHeight / 2, -roomSize / 2);
-    backRight.position.set(xRange / 2 - wallThickness / 2, wallHeight / 2, -roomSize / 2);
-    backWalls.add(backLeft);
-    backWalls.add(backRight);
-    scene.add(backWalls);
+    // Side walls (physics - static bodies)
+    const wallHeight = roomSize / 2;
+    // Left wall (using global staticBodyRef)
+    const leftWallRef = staticBodyRef;
+    leftWallRef.createBox([roomSize, wallHeight, 0.5]);
+    leftWallRef.setPositionAndRotation(-roomSize / 2 + 0.25, roomSize / 4, 0, new THREE.Quaternion());
+    rapierWorld.addBody(leftWallRef);
+    const leftWallMesh = new THREE.Mesh(new THREE.BoxGeometry(roomSize, wallHeight, 0.5), {
+        color: 0x3d4a5c,
+        transparent: true,
+        opacity: 0.3,
+        side: THREE.DoubleSide
+    });
+    leftWallMesh.position.set(-roomSize / 2 + 0.25, wallHeight / 2, 0);
+    scene.add(leftWallMesh);
+    // Right wall (using global staticBodyRef)
+    const rightWallRef = staticBodyRef;
+    rightWallRef.createBox([roomSize, wallHeight, 0.5]);
+    rightWallRef.setPositionAndRotation(roomSize / 2 - 0.25, roomSize / 4, 0, new THREE.Quaternion());
+    rapierWorld.addBody(rightWallRef);
+    const rightWallMesh = new THREE.Mesh(new THREE.BoxGeometry(roomSize, wallHeight, 0.5), {
+        color: 0x3d4a5c,
+        transparent: true,
+        opacity: 0.3,
+        side: THREE.DoubleSide
+    });
+    rightWallMesh.position.set(roomSize / 2 - 0.25, wallHeight / 2, 0);
+    scene.add(rightWallMesh);
+    // Back wall (physics - static body)
+    const backWallRef = staticBodyRef;
+    backWallRef.createBox([roomSize, wallHeight, 0.5]);
+    backWallRef.setPositionAndRotation(0, roomSize / 4, -roomSize / 2 + 0.25, new THREE.Quaternion());
+    rapierWorld.addBody(backWallRef);
+    const backWallMesh = new THREE.Mesh(new THREE.BoxGeometry(roomSize, wallHeight, 0.5), {
+        color: 0x3d4a5c,
+        transparent: true,
+        opacity: 0.3,
+        side: THREE.DoubleSide
+    });
+    backWallMesh.position.set(0, wallHeight / 2, -roomSize / 2 + 0.25);
+    scene.add(backWallMesh);
+    // Front wall (physics - static body)
+    const frontWallRef = staticBodyRef;
+    frontWallRef.createBox([roomSize, wallHeight, 0.5]);
+    frontWallRef.setPositionAndRotation(0, roomSize / 4, roomSize / 2 - 0.25, new THREE.Quaternion());
+    rapierWorld.addBody(frontWallRef);
+    const frontWallMesh = new THREE.Mesh(new THREE.BoxGeometry(roomSize, wallHeight, 0.5), {
+        color: 0x3d4a5c,
+        transparent: true,
+        opacity: 0.3,
+        side: THREE.DoubleSide
+    });
+    frontWallMesh.position.set(0, wallHeight / 2, roomSize / 2 - 0.25);
+    scene.add(frontWallMesh);
 }
 // ===========================================
-// Control de cámara WASD/Mouse/ESPACIAL
+// Setup camera controls (WASD + resize handling)
 // ===========================================
 function setupCameraControls() {
-    // Posición inicial
-    const initialPos = new THREE.Vector3(-8, 8, 10);
-    camera.position.copy(initialPos);
-    camera.lookAt(0, 2, 0);
-    // Mouse click para cambiar de cámara isométrica a free
-    let isFreeCamera = false;
-    document.addEventListener('click', () => {
-        isFreeCamera = !isFreeCamera;
-        if (isFreeCamera) {
-            document.querySelector('.ui-overlay')?.querySelector('p')?.textContent =
-                'Click para volver a vista isométrica';
-        }
-        else {
-            document.querySelector('.ui-overlay')?.querySelector('p')?.textContent =
-                'Click para cambiar a vista free';
-        }
-    }, { once: true });
-    // Event listeners para teclado
+    if (!container || !camera || !renderer)
+        return;
+    // Keyboard controls
     document.addEventListener('keydown', (e) => {
         const key = e.code.toLowerCase();
         switch (key) {
@@ -196,10 +260,6 @@ function setupCameraControls() {
                 break;
             case ' ':
                 input.up = true;
-                if (camera.position.y < 20) {
-                    camera.position.x += 10;
-                    camera.lookAt(0, 2, 0);
-                }
                 break;
             case 'shift':
                 input.down = true;
@@ -229,29 +289,23 @@ function setupCameraControls() {
                 break;
         }
     });
-    // Event listener para resize
+    // Resize handler
     window.addEventListener('resize', (e) => {
         if (!camera || !renderer || !container)
             return;
         camera.aspect = container.clientWidth / container.clientHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(container.clientWidth, container.clientHeight);
-        sunLight.shadow.mapSize.width = Math.min(2048, container.clientWidth);
-        sunLight.shadow.mapSize.height = Math.min(2048, container.clientHeight);
     });
-    // ===========================================
-    // Animación loop principal
-    // ===========================================
+    // Main animation loop
     function animate() {
         requestAnimationFrame(animate);
-        // Actualizar física (Rapier)
+        // Update physics (Rapier) - called before body updates
         rapierWorld.step();
-        // Movimiento de cámara basado en WASD
+        // Camera movement based on WASD input
         if (!isFreeCamera && cameraSensor) {
             const forward = new THREE.Vector3(0, 0, -1);
-            const right = new THREE.Vector3(1, 0, 0);
             const direction = new THREE.Vector3();
-            const rotatedDirection = new THREE.Vector3();
             forward.applyQuaternion(camera.quaternion);
             if (input.forward) {
                 direction.copy(forward).normalize().multiplyScalar(cameraSpeed * 0.1);
@@ -261,18 +315,7 @@ function setupCameraControls() {
                 direction.copy(forward).normalize().multiplyScalar(-cameraSpeed * 0.1);
                 camera.position.add(direction);
             }
-            if (input.left || input.right) {
-                rotatedDirection.copy(forward).applyQuaternion(camera.quaternion);
-                if (input.left) {
-                    rotatedDirection.negate();
-                    rotatedDirection.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-                }
-                else {
-                    rotatedDirection.applyAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
-                }
-                camera.position.add(rotatedDirection.multiplyScalar(cameraSpeed * 0.1));
-            }
-            // Movimiento vertical
+            // Vertical movement
             if (input.up) {
                 camera.position.y += verticalSpeed * 0.05;
                 const lookTarget = new THREE.Vector3(0, 2, 0);
@@ -281,12 +324,12 @@ function setupCameraControls() {
             else if (input.down && camera.position.y > 1) {
                 camera.position.y -= verticalSpeed * 0.05;
             }
-            // Actualizar sensor de Rapier
+            // Update Rapier sensor position
             const sensorPos = new THREE.Vector3(camera.position.x, camera.position.y - 2, camera.position.z);
-            cameraSensor.setPosition(new THREE.Vector3(sensorPos.x, sensorPos.y, sensorPos.z), [0, 0]);
+            cameraSensor.setPosition(sensorPos, [0, 0]);
         }
         else {
-            // Vista isométrica simple
+            // Isometric view default movement
             if (input.forward) {
                 const lookTarget = new THREE.Vector3(0, 2, 0);
                 const direction = new THREE.Vector3().subVectors(lookTarget, camera.position).normalize();
@@ -298,202 +341,77 @@ function setupCameraControls() {
                 camera.position.add(direction.multiplyScalar(cameraSpeed * 0.1));
             }
         }
-        // Renderizado Three.js
+        // Sync meshes with physics bodies
+        syncMeshes();
+        // Render scene
         renderer.render(scene, camera);
-        // Tracking de FPS
-        frameTime += 1 / 60;
-        lastFrameTime = frameTime;
+        // Frame time tracking
+        frameTime = performance.now() / 1000;
+        lastFrameTime += frameTime;
+        if (lastFrameTime >= 1) {
+            updateDiagnostics();
+            lastFrameTime = 0;
+        }
     }
-    animate();
+    function syncMeshes() {
+        rapierBodies.forEach(({ mesh, bodyRef }) => {
+            if (mesh && bodyRef && bodyRef.getTranslation) {
+                const translation = bodyRef.getTranslation();
+                mesh.position.set(translation[0], translation[1], translation[2]);
+            }
+        });
+    }
+    function updateDiagnostics() {
+        const bodyCount = rapierWorld.getBodyCount();
+        const meshesCount = scene.children.filter((c) => c.constructor === Object && c.type === 'Mesh').length;
+        const fps = Math.round(1 / lastFrameTime) || 60;
+        const statusEl = document.querySelector('#status');
+        if (statusEl) {
+            statusEl.textContent = `${bodyCount} physics bodies | ${meshesCount} visual meshes`;
+        }
+        const fpsEl = document.querySelector('.fps-display');
+        if (fpsEl) {
+            fpsEl.textContent = `FPS: ${Math.round(fps * 100)} ms`;
+        }
+    }
+    // ===========================================
+    // Complete initialization
+    // ===========================================
+    createRoom();
+    setupLighting();
+    container.innerHTML = '<canvas id="bg"></canvas>';
+    const canvas = document.getElementById('bg');
+    if (canvas) {
+        renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+        // Setup camera
+        camera.position.set(10, 5, 10);
+        camera.lookAt(0, 2, 0);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.autoClear = true;
+    }
+    setupCameraControls();
+    console.log('✅ Scene created successfully');
+    console.log(`Physics bodies: ${rapierWorld.getBodyCount()}`);
+    updateDiagnostics();
 }
 // ===========================================
-// Exportar función onLoad
+// Export main onLoad function for game startup
 // ===========================================
-export const onLoad = () => {
-    try {
-        console.log('Iniciando física Rapier + Three.js...');
-        // Inicializar iluminación
-        setupImprovedLighting();
-        // Crear escena
-        scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x12121e);
-        // Cámara con vista isométrica inicial
-        camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 2000);
-        // Renderizador WebGL
-        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-        container?.appendChild(renderer.domElement);
-        // Crear el mundo de física Rapier
-        const gravity = [0, -9.81, 0];
-        rapierWorld = createWorld({
-            gravity: gravity,
-            stepTime: 1 / 60,
-        });
-        console.log('Mundo Rapier creado (gravedad:', gravity, ')');
-        // Crear objeto estático (suelo plano infinito) usando StaticBodyBuilder
-        const staticBodyBuilder = new StaticBodyBuilder();
-        staticBodyBuilder.setGravity(gravity);
-        staticBodyBuilder.setTranslation(new THREE.Vector3(0, 2.5, 0));
-        staticBodyBuilder.setScale(1);
-        // Crear un sensor plano para el suelo (más ligero y sin colisiones activas)
-        const floorSensorPos = new THREE.Vector3(0, 2.5, 0);
-        cameraSensor = rapierWorld.createSensor(new THREE.Vector3(0, 0, 0), {
-            translation: floorSensorPos,
-            scale: [1000, 1000, 1000], // Plano casi infinito
-            rotation: new THREE.Euler() // Rotación nula
-        });
-        // Crear objetos dinámicos (cubos)
-        const colors = ['#ef4444', '#3b82f6', '#10b981', '#8b5cf6', '#f59e0b'];
-        for (let i = 0; i < 5; i++) {
-            const size = 2 + Math.random() * 1.5;
-            const x = (Math.random() - 0.5) * 15;
-            const z = (Math.random() - 0.5) * 15;
-            const yHeight = 2 + Math.random() * 4;
-            // Mesh Three.js
-            const cubeGeometry = new THREE.BoxGeometry(size, size, size);
-            const cubeMaterial = new THREE.MeshStandardMaterial({
-                color: getHexColor(colors[i]),
-                roughness: 0.5,
-                metalness: 0.3,
-                transparent: false
-            });
-            const cubeMesh = new THREE.Mesh(cubeGeometry, cubeMaterial);
-            cubeMesh.position.set(x, yHeight, z);
-            cubeMesh.castShadow = true;
-            cubeMesh.receiveShadow = true;
-            scene.add(cubeMesh);
-            // Rigid body Rapier
-            const options = { mass: 1 + Math.random() * 0.5 };
-            const rigidBody = rapierWorld.createDynamicBody(options);
-            if (rigidBody && typeof rigidBody.getTranslation === 'function') {
-                const translationBuilder = new MassAndInertia.Builder();
-                translationBuilder.setMass(options.mass);
-                // Construir caja usando MassProperties
-                const massProps = new MassProperties();
-                const boxSize = [size / 2, size / 2, size / 2];
-                massProps.createBox(boxSize[0], boxSize[1], boxSize[2]);
-                const inertiaBuilder = new MassAndInertia.Builder();
-                inertiaBuilder.fromMassProperties(massProps);
-                rigidBody.setTranslation(cubeMesh.position.clone());
-                rigidBody.setInertia(inertiaBuilder.build(), new THREE.Euler());
-                // Mapear mesh y body
-                const bodyRef = rigidBody;
-                rapierBodies.set(i + 2, { mesh: cubeMesh, bodyRef });
-            }
-            else {
-                console.error('Error al crear cuerpo dinámico');
-            }
-            dynamicMeshes.push(cubeMesh);
-        }
-        // Crear un cubo grande inicial que caerá
-        const largeCubeSize = 3;
-        const largeX = (Math.random() - 0.5) * 8;
-        const largeZ = (Math.random() - 0.5) * 8;
-        const largeCubeGeometry = new THREE.BoxGeometry(largeCubeSize, largeCubeSize, largeCubeSize);
-        const largeCubeMaterial = new THREE.MeshStandardMaterial({
-            color: 0xef4444,
-            roughness: 0.4,
-            metalness: 0.4,
-            transparent: false
-        });
-        const largeCubeMesh = new THREE.Mesh(largeCubeGeometry, largeCubeMaterial);
-        largeCubeMesh.position.set(largeX, 12, largeZ);
-        largeCubeMesh.castShadow = true;
-        largeCubeMesh.receiveShadow = true;
-        scene.add(largeCubeMesh);
-        // Añadir un poco de fuerza inicial
-        largeCubeMesh.material.emissive = new THREE.Color(0x331111);
-        const largeBodyOptions = { mass: 2 };
-        const largeBody = rapierWorld.createDynamicBody(largeBodyOptions);
-        if (largeBody && typeof largeBody.getTranslation === 'function') {
-            const translationBuilder = new MassAndInertia.Builder();
-            translationBuilder.setMass(2);
-            // Construir caja para el cubo grande
-            const massProps = new MassProperties();
-            const largeBoxSize = [largeCubeSize / 2, largeCubeSize / 2, largeCubeSize / 2];
-            massProps.createBox(largeBoxSize[0], largeBoxSize[1], largeBoxSize[2]);
-            const inertiaBuilder = new MassAndInertia.Builder();
-            inertiaBuilder.fromMassProperties(massProps);
-            largeBody.setTranslation(largeCubeMesh.position.clone());
-            largeBody.setInertia(inertiaBuilder.build(), new THREE.Euler());
-            const bodyRef = largeBody;
-            rapierBodies.set(1, { mesh: largeCubeMesh, bodyRef });
-        }
-        else {
-            console.error('Error al crear cuerpo dinámico grande');
-        }
-        // ===========================================
-        // Sincronizar meshes con rigid bodies
-        // ===========================================
-        function syncMeshes() {
-            rapierBodies.forEach(({ mesh, bodyRef }) => {
-                if (mesh && bodyRef && bodyRef.getTranslation) {
-                    const translation = bodyRef.getTranslation();
-                    const quaternion = bodyRef.getRotation();
-                    mesh.position.set(translation[0], translation[1], translation[2]);
-                    // Transformar quaternion Rapier (x, y, z, w) a Three.js
-                    if (quaternion && 'x' in quaternion) {
-                        mesh.quaternion.set(quaternion.x || 0, quaternion.y || 0, quaternion.z || 0, quaternion.w || 1);
-                    }
-                    else {
-                        // Fallback: usar posición y velocidad para rotación simple
-                        const linearVelocity = bodyRef.getLinearVelocity();
-                        if (linearVelocity[0] !== 0 || linearVelocity[1] !== 0 || linearVelocity[2] !== 0) {
-                            mesh.rotation.y += linearVelocity[2] * 0.5;
-                        }
-                    }
-                }
-            });
-        }
-        // ===========================================
-        // Diagnostic system
-        // ===========================================
-        function updateDiagnostics() {
-            const bodyCount = rapierWorld.getBodyCount();
-            const meshesCount = scene.children.filter(c => c instanceof THREE.Mesh).length;
-            const fps = Math.round(1 / (frameTime - lastFrameTime)) || 60;
-            // Formatear posiciones
-            let positionInfo = '';
-            let index = 0;
-            rapierBodies.forEach((value) => {
-                const mesh = value.mesh;
-                if (mesh) {
-                    positionInfo += `[${index}]: (${mesh.position.x.toFixed(2)}, ${mesh.position.y.toFixed(2)}, ${mesh.position.z.toFixed(2)}) `;
-                }
-                index++;
-            });
-            document.querySelector('#status')?.textContent =
-                `${bodyCount} cuerpos físicos | ${meshesCount} meshes visuales`;
-            const fpsEl = document.querySelector('.fps-display');
-            if (fpsEl) {
-                fpsEl.textContent = `FPS: ${fps}`;
-            }
-            // Verificar estabilidad
-            if (frameTime > 2 && frameTime < lastFrameTime) {
-                console.warn(`Advertencia de FPS baja: ${Math.round(60 / (lastFrameTime - frameTime))}`);
-            }
-        }
-        // ===========================================
-        // Inicialización completa
-        // ===========================================
-        createRoom();
-        // Setup de controles
-        setupCameraControls();
-        console.log('✅ Escena creada correctamente');
-        console.log(`Cuerpos en física: ${rapierWorld.getBodyCount()}`);
-        // Actualizar diagnóstico inicial
-        updateDiagnostics();
-    }
-    catch (e) {
-        console.error('Error al iniciar:', e);
-        document.querySelector('#status')?.textContent =
-            `ERROR: ${e instanceof Error ? e.message : String(e)}`;
-    }
-    // Ejecutar onLoad
-    if (typeof onLoad === 'function') {
-        onLoad();
-    }
+export const onLoad = async () => {
+    // Initialize Three.js components
+    scene = new THREE.Scene();
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    // Set up renderer
+    const canvas = document.createElement('canvas');
+    canvas.id = 'bg';
+    document.body.appendChild(canvas);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+    scene.add(renderer.domElement);
+    // Set up camera for animation loop
+    isFreeCamera = true;
+    const sensor = rapierWorld.init().cameraSensor(32);
+    cameraSensor = sensor;
 };
-export default { onLoad };
