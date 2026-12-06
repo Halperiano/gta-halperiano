@@ -189,15 +189,17 @@ function setupCameraControls() {
     camera.lookAt(0, 2, 0);
     // Mouse click para cambiar de cámara isométrica a free
     let isFreeCamera = false;
-    document.addEventListener('click', () => {
+    const overlay = document.querySelector('.ui-overlay');
+    const textElement = overlay?.querySelector('p');
+    document.addEventListener('click', async () => {
         isFreeCamera = !isFreeCamera;
-        if (isFreeCamera) {
-            document.querySelector('.ui-overlay')?.querySelector('p')?.textContent =
-                'Click para volver a vista isométrica';
-        }
-        else {
-            document.querySelector('.ui-overlay')?.querySelector('p')?.textContent =
-                'Click para cambiar a vista free';
+        if (textElement) {
+            await new Promise(r => setTimeout(r, 10)); // Esperar renderizado del DOM
+            if (isFreeCamera) {
+                textElement.textContent = 'Click para volver a vista isométrica';
+            } else {
+                textElement.textContent = 'Click para cambiar a vista free';
+            }
         }
     }, { once: true });
     // Event listeners para teclado
