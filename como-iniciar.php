@@ -1,1 +1,1 @@
-ollama launch opencode --model qwen3.5:4b
+
