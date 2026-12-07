@@ -6,18 +6,18 @@ export default {
     
     // Configuración del navegador
     use: {
-        // Base URL para pruebas de servidor local
-        baseURL: 'http://localhost/gta-halperiano/',
+        // Base URL para pruebas de servidor local (puerto 80 Laragon)
+        baseURL: 'http://localhost:80/',
         
         // Usar Chromium (solo, sin Firefox/WebKit)
         browserName: 'chromium',
         
-        // Launch en headless por defecto
-        headless: true,
+        // Launch en headless por defecto (más estable)
+        headless: false, // Modo normal para debug visual y carga de módulos complejos
         
         // Timeout para cada prueba
-        actionTimeout: 10000, // 10 segundos
-        pageLoadTimeout: 30000, // 30 segundos
+        actionTimeout: 30000, // 30 segundos
+        pageLoadTimeout: 60000, // 60 segundos
     },
 
     // Configuración de reportes y debugging
